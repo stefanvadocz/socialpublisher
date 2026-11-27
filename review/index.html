@@ -1,0 +1,684 @@
+<title>Ranné návrhy NEOPUBLIC</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Inter:wght@400;500;600&display=swap">
+<style>
+  /* Layout: sticky hlavička (dátum, prehľad stavov, filter), pod ňou jeden stĺpec kariet návrhov, max 820px. */
+  :root{
+    --bg:#f3f4f7; --surface:#ffffff; --fg:#151922; --muted:#586172; --line:#dde1e9;
+    --accent:#2446c2; --accent-ink:#ffffff; --accent-soft:#e7ecfb;
+    --ok:#127548; --ok-soft:#e2f3e9; --bad:#b42318; --bad-soft:#fbe8e5;
+    --warn:#8f6100; --warn-soft:#fbf1d8; --pub:#5b3cc4; --pub-soft:#eee9fb;
+    --font-head:"Source Serif 4",Georgia,"Times New Roman",serif;
+    --font-body:Inter,system-ui,"Segoe UI",Roboto,sans-serif;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0f1218; --surface:#171b24; --fg:#e7eaf1; --muted:#9aa3b3; --line:#2a303c;
+      --accent:#86a0ff; --accent-ink:#0f1218; --accent-soft:#1d2540;
+      --ok:#62d39c; --ok-soft:#13281d; --bad:#ff8b7c; --bad-soft:#2e1714;
+      --warn:#efc062; --warn-soft:#2a2211; --pub:#b8a5ff; --pub-soft:#231c3d;
+      color-scheme:dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0f1218; --surface:#171b24; --fg:#e7eaf1; --muted:#9aa3b3; --line:#2a303c;
+    --accent:#86a0ff; --accent-ink:#0f1218; --accent-soft:#1d2540;
+    --ok:#62d39c; --ok-soft:#13281d; --bad:#ff8b7c; --bad-soft:#2e1714;
+    --warn:#efc062; --warn-soft:#2a2211; --pub:#b8a5ff; --pub-soft:#231c3d;
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.5;margin:0}
+  body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+  .wrap{max-width:820px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+  header .wrap{padding-block:14px 10px;display:grid;gap:10px}
+  .titlerow{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  h1{font-family:var(--font-head);font-weight:700;font-size:1.45rem;margin:0;letter-spacing:-.01em}
+  h1 small{font-family:var(--font-body);font-weight:500;font-size:.8rem;color:var(--muted);margin-left:8px;letter-spacing:.04em;text-transform:uppercase}
+  .run{font-size:.8rem;color:var(--muted)}
+  .daterow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .datebtn{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:8px;width:34px;height:34px;font-size:1rem;cursor:pointer}
+  .datebtn:disabled{opacity:.35;cursor:default}
+  .datelabel{font-weight:600;min-width:0}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .tab{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:5px 12px;font:500 .82rem var(--font-body);cursor:pointer;font-variant-numeric:tabular-nums}
+  .tab[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  main .wrap{padding-block:18px 60px;display:grid;gap:16px}
+  .note{border:1px dashed var(--line);border-radius:12px;padding:22px;color:var(--muted);background:var(--surface)}
+  .note b{color:var(--fg)}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px;min-width:0}
+  .card[data-stav="zamietnute"]{opacity:.62}
+  .meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:.8rem;color:var(--muted)}
+  .rank{font-family:var(--font-head);font-weight:700;font-size:1.05rem;color:var(--fg)}
+  .chip{border-radius:6px;padding:1px 7px;font-weight:600;font-size:.75rem;font-variant-numeric:tabular-nums;border:1px solid var(--line);color:var(--fg)}
+  .chip.score{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+  .chip.tierA{background:var(--ok-soft);border-color:transparent;color:var(--ok)}
+  .chip.tierB{background:var(--warn-soft);border-color:transparent;color:var(--warn)}
+  .src{color:var(--muted);text-decoration:none;overflow-wrap:anywhere}
+  .src:hover{color:var(--accent);text-decoration:underline}
+  .status{margin-left:auto;border-radius:999px;padding:2px 10px;font-weight:600;font-size:.75rem}
+  .st-navrh{background:var(--accent-soft);color:var(--accent)}
+  .st-schvalene{background:var(--ok-soft);color:var(--ok)}
+  .st-zamietnute{background:var(--bad-soft);color:var(--bad)}
+  .st-publikovane{background:var(--pub-soft);color:var(--pub)}
+  h2{font-family:var(--font-head);font-weight:600;font-size:1.22rem;line-height:1.3;margin:0;text-wrap:balance}
+  .why{margin:0;color:var(--muted);max-width:65ch}
+  label.lbl{display:block;font-size:.72rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+  textarea,input[type=text]{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);font:15px/1.55 var(--font-body);padding:10px 12px}
+  textarea{min-height:150px;resize:vertical}
+  textarea:focus,input[type=text]:focus{outline:2px solid var(--accent);outline-offset:1px}
+  .counts{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.75rem;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+  .counts .over{color:var(--bad);font-weight:600}
+  .img{border-radius:10px;background:var(--bg);border:1px solid var(--line);padding:10px 12px;font-size:.9rem;display:grid;gap:6px}
+  .img .links{display:flex;gap:12px;flex-wrap:wrap;font-size:.82rem}
+  .img a{color:var(--accent)}
+  .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .btn{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:9px;padding:8px 13px;font:600 .86rem var(--font-body);cursor:pointer}
+  .btn:hover{border-color:var(--muted)}
+  .btn:disabled{opacity:.5;cursor:default}
+  .btn.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+  .btn.bad{color:var(--bad)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .btn:focus-visible,.tab:focus-visible,.datebtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .ai{display:flex;gap:8px;flex-wrap:wrap;align-items:center;flex:1 1 280px;min-width:0}
+  .ai input{flex:1 1 160px;min-width:0;padding:7px 10px;font-size:.86rem}
+  .aistatus{font-size:.8rem;color:var(--muted)}
+  .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:9px 16px;border-radius:10px;font-size:.86rem;z-index:20;max-width:calc(100% - 32px)}
+  .views{display:flex;gap:18px}
+  .view{border:0;background:transparent;color:var(--muted);font:600 .92rem var(--font-body);padding:4px 0;border-bottom:2px solid transparent;cursor:pointer}
+  .view[aria-pressed="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+  .view:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:14px;min-width:0}
+  .panel h2{font-size:1.15rem}
+  .panel p{margin:0;color:var(--muted);max-width:65ch}
+  .srcform{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end}
+  .srcform label{display:grid;gap:4px;min-width:0}
+  select{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);font:15px var(--font-body);padding:9px 10px}
+  select:focus{outline:2px solid var(--accent);outline-offset:1px}
+  .formerr{color:var(--bad);font-size:.85rem;margin:0}
+  .srcgroup{display:grid}
+  .srcgroup h3{margin:6px 0 4px;font:600 .72rem var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .srcrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+  .srcrow .who{min-width:0}
+  .srcrow .dom{font-weight:600;overflow-wrap:anywhere}
+  .srcrow .nm{display:block;color:var(--muted);font-size:.82rem;overflow-wrap:anywhere}
+  .srcrow[data-off="true"] .who{opacity:.5}
+  .srcrow select{width:auto;padding:5px 8px;font-size:.85rem}
+  .toggle{display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--muted);white-space:nowrap}
+  .btn.small{padding:5px 10px;font-size:.8rem}
+  @media (max-width:640px){
+    .srcform{grid-template-columns:1fr 1fr}
+    .srcform .full{grid-column:1/-1}
+    .srcrow{grid-template-columns:minmax(0,1fr) auto auto;row-gap:6px}
+    .srcrow .who{grid-column:1/-1}
+  }
+  @media (prefers-reduced-motion:no-preference){.card{transition:opacity .2s}}
+</style>
+
+<header>
+  <div class="wrap">
+    <div class="titlerow">
+      <h1>Ranné návrhy<small>NEOPUBLIC · FB + IG</small></h1>
+      <div class="run" id="run">Načítavam…</div>
+    </div>
+    <nav class="views" aria-label="Sekcie">
+      <button class="view" id="viewNavrhy" type="button" aria-pressed="true">Návrhy</button>
+      <button class="view" id="viewZdroje" type="button" aria-pressed="false">Zdroje</button>
+    </nav>
+    <div class="daterow" id="daterow">
+      <button class="datebtn" id="prev" type="button" aria-label="Starší deň">‹</button>
+      <button class="datebtn" id="next" type="button" aria-label="Novší deň">›</button>
+      <span class="datelabel" id="dateLabel">—</span>
+    </div>
+    <div class="tabs" id="tabs" role="group" aria-label="Filter podľa stavu"></div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap" id="list">
+    <div class="note" id="loading">Načítavam návrhy…</div>
+  </div>
+  <div class="wrap" id="sources" hidden>
+    <section class="panel" aria-labelledby="addTitle">
+      <h2 id="addTitle">Pridať zdroj</h2>
+      <p>Ranná úloha každé ráno prehľadá aktívne zdroje a témy z nich zoradí podľa váhy. Weby, ktoré tu nie sú, môže tiež nájsť, ale dostanú najnižšiu váhu C.</p>
+      <form class="srcform" id="srcForm" novalidate>
+        <label class="full"><span class="lbl">Doména alebo odkaz</span>
+          <input type="text" id="srcDomain" placeholder="napr. strategie.hnonline.sk" autocomplete="off"></label>
+        <label class="full"><span class="lbl">Názov</span>
+          <input type="text" id="srcName" placeholder="napr. Strategie" autocomplete="off"></label>
+        <label><span class="lbl">Váha</span>
+          <select id="srcWeight">
+            <option value="A">A · popredné médium</option>
+            <option value="B" selected>B · odborné médium</option>
+            <option value="C">C · ostatné</option>
+          </select></label>
+        <label><span class="lbl">Trh</span>
+          <select id="srcRegion">
+            <option value="SK">SK</option>
+            <option value="CZ">CZ</option>
+            <option value="svet">svet</option>
+          </select></label>
+        <button class="btn primary" id="srcAdd" type="submit">Pridať zdroj</button>
+      </form>
+      <p class="formerr" id="srcErr" hidden></p>
+    </section>
+    <section class="panel" aria-labelledby="listTitle">
+      <h2 id="listTitle">Zdroje na prehľadávanie</h2>
+      <div id="srcList"><p>Načítavam zdroje…</p></div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  const STAVY = {
+    navrh: "Na schválenie",
+    schvalene: "Schválené",
+    zamietnute: "Zamietnuté",
+    publikovane: "Publikované",
+  };
+  const FILTRE = [
+    ["vsetky", "Všetky"], ["navrh", "Na schválenie"], ["schvalene", "Schválené"],
+    ["publikovane", "Publikované"], ["zamietnute", "Zamietnuté"],
+  ];
+  const IG_LIMIT = 2200, FB_ODPORUCANE = 600;
+
+  const S = { db: null, sample: null, docs: [], dates: [], date: null, filter: "vsetky",
+              canWrite: true, cards: new Map(), loaded: false };
+  const writes = new Map();
+
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  const safeUrl = (u) => (typeof u === "string" && u.startsWith("https://")) ? u : null;
+  const todayLocal = () => new Date().toLocaleDateString("sv-SE");
+  const fmtDate = (d) => {
+    try { return new Date(d + "T12:00:00").toLocaleDateString("sk-SK",
+      { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
+    catch { return d; }
+  };
+
+  let toastTimer;
+  function toast(msg) {
+    let t = document.querySelector(".toast");
+    if (!t) { t = el("div", "toast"); t.setAttribute("role", "status"); document.body.append(t); }
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+  }
+  const dbMsg = (e) => ({
+    quota_exceeded: "Úložisko je plné. Zmaž staré návrhy.",
+    invalid_argument: "Túto zmenu sa nepodarilo uložiť. Nemáš oprávnenie upravovať.",
+    revoked: "Prístup k údajom bol zrušený.",
+  })[e && e.code] || "Zmenu sa nepodarilo uložiť. Skús to znova.";
+
+  // Jedna rozpracovaná zápisová operácia na dokument naraz.
+  function save(id, patch) {
+    if (!S.db) return Promise.resolve();
+    const body = Object.assign({}, patch, { upravene: new Date().toISOString() });
+    const prev = writes.get(id) || Promise.resolve();
+    const p = prev.then(() => S.db.doc("navrhy/" + id).update(body))
+      .catch((e) => { toast(dbMsg(e)); if (e && e.code === "invalid_argument") { S.canWrite = false; render(); } });
+    writes.set(id, p);
+    return p;
+  }
+
+  const textOf = (d) => (typeof d.upravenyText === "string" && d.upravenyText.trim()) ? d.upravenyText : (d.text || "");
+  const tagsOf = (d) => Array.isArray(d.hashtagy) ? d.hashtagy.map(String).map((t) => t.replace(/^#/, "")).filter(Boolean) : [];
+  const fullPost = (text, tags) => tags.length ? text.trim() + "\n\n" + tags.map((t) => "#" + t).join(" ") : text.trim();
+
+  // ---------- hlavička ----------
+  const tabsEl = document.getElementById("tabs");
+  const tabBtns = new Map();
+  for (const [key, label] of FILTRE) {
+    const b = el("button", "tab");
+    b.type = "button"; b.dataset.key = key; b.dataset.label = label;
+    b.addEventListener("click", () => { S.filter = key; render(); });
+    tabBtns.set(key, b); tabsEl.append(b);
+  }
+  document.getElementById("prev").addEventListener("click", () => moveDate(1));
+  document.getElementById("next").addEventListener("click", () => moveDate(-1));
+  function moveDate(step) {
+    const i = S.dates.indexOf(S.date);
+    const j = i + step;
+    if (j >= 0 && j < S.dates.length) { S.date = S.dates[j]; render(); }
+  }
+
+  // ---------- karta ----------
+  function buildCard(id) {
+    const c = { root: el("article", "card") };
+    c.meta = el("div", "meta");
+    c.rank = el("span", "rank");
+    c.score = el("span", "chip score");
+    c.tier = el("span", "chip");
+    c.region = el("span", "chip");
+    c.src = el("a", "src"); c.src.target = "_blank"; c.src.rel = "noopener";
+    c.status = el("span", "status");
+    c.meta.append(c.rank, c.score, c.tier, c.region, c.src, c.status);
+
+    c.title = el("h2");
+    c.why = el("p", "why");
+
+    const tWrap = el("div");
+    const tl = el("label", "lbl", "Text príspevku"); tl.htmlFor = "t-" + id;
+    c.text = el("textarea"); c.text.id = "t-" + id;
+    c.counts = el("div", "counts");
+    tWrap.append(tl, c.text, c.counts);
+
+    const hWrap = el("div");
+    const hl = el("label", "lbl", "Hashtagy"); hl.htmlFor = "h-" + id;
+    c.tags = el("input"); c.tags.type = "text"; c.tags.id = "h-" + id; c.tags.placeholder = "napr. PR krizovakomunikacia";
+    hWrap.append(hl, c.tags);
+
+    c.img = el("div", "img");
+
+    c.actions = el("div", "actions");
+    c.ai = el("div", "ai");
+    c.aiInput = el("input"); c.aiInput.type = "text"; c.aiInput.id = "ai-" + id;
+    c.aiInput.placeholder = "Pokyn pre AI, napr. kratšie, osobnejšie";
+    c.aiInput.setAttribute("aria-label", "Pokyn pre prepis textu");
+    c.aiBtn = el("button", "btn", "Prepísať s AI"); c.aiBtn.type = "button";
+    c.aiUndo = el("button", "btn", "Vrátiť pôvodný"); c.aiUndo.type = "button"; c.aiUndo.hidden = true;
+    c.aiStatus = el("span", "aistatus");
+    c.ai.append(c.aiInput, c.aiBtn, c.aiUndo, c.aiStatus);
+
+    c.root.append(c.meta, c.title, c.why, tWrap, hWrap, c.img, c.actions, c.ai);
+
+    // úpravy textu: uložiť po pauze
+    let tTimer;
+    c.text.addEventListener("input", () => {
+      updateCounts(c);
+      clearTimeout(tTimer);
+      tTimer = setTimeout(() => save(id, { upravenyText: c.text.value }), 900);
+    });
+    c.text.addEventListener("blur", () => {
+      clearTimeout(tTimer);
+      const d = findDoc(id);
+      if (d && c.text.value !== textOf(d)) save(id, { upravenyText: c.text.value });
+    });
+    c.tags.addEventListener("change", () => {
+      const tags = c.tags.value.split(/[\s,]+/).map((t) => t.replace(/^#/, "")).filter(Boolean);
+      save(id, { hashtagy: tags });
+      updateCounts(c);
+    });
+    c.aiBtn.addEventListener("click", () => rewrite(id, c));
+    c.aiUndo.addEventListener("click", () => {
+      if (c.previous == null) return;
+      c.text.value = c.previous; c.previous = null; c.aiUndo.hidden = true;
+      updateCounts(c); save(id, { upravenyText: c.text.value });
+    });
+    return c;
+  }
+
+  function updateCounts(c) {
+    const tags = c.tags.value.split(/[\s,]+/).filter(Boolean);
+    const n = fullPost(c.text.value, tags).length;
+    c.counts.replaceChildren();
+    const a = el("span", n > IG_LIMIT ? "over" : "", n + " znakov s hashtagmi");
+    const b = el("span", "", n > FB_ODPORUCANE ? "Dlhšie ako odporúčaných " + FB_ODPORUCANE + " pre FB" : "Dĺžka sedí pre FB aj IG");
+    if (n > IG_LIMIT) b.textContent = "Nad limitom Instagramu (" + IG_LIMIT + ")";
+    c.counts.append(a, b);
+  }
+
+  function fillCard(c, d) {
+    const id = d._id;
+    const stav = STAVY[d.stav] ? d.stav : "navrh";
+    c.root.dataset.stav = stav;
+    c.rank.textContent = "#" + (d.poradie ?? "–");
+    c.score.textContent = "Skóre " + (Number.isFinite(d.skore) ? Math.round(d.skore) : "–");
+    const zdroj = d.zdroj && typeof d.zdroj === "object" ? d.zdroj : {};
+    const tier = ["A", "B", "C"].includes(zdroj.vaha) ? zdroj.vaha : "C";
+    c.tier.className = "chip" + (tier === "A" ? " tierA" : tier === "B" ? " tierB" : "");
+    c.tier.textContent = "Váha zdroja " + tier;
+    c.tier.title = tier === "A" ? "Popredné médium" : tier === "B" ? "Odborné alebo stredne silné médium" : "Ostatné zdroje";
+    c.region.textContent = String(zdroj.region || "svet");
+    c.src.textContent = (zdroj.nazov || zdroj.domena || "Zdroj") + " ↗";
+    const url = safeUrl(zdroj.url);
+    if (url) c.src.href = url; else c.src.removeAttribute("href");
+    c.status.className = "status st-" + stav;
+    c.status.textContent = STAVY[stav];
+    c.title.textContent = d.tema || "(bez názvu)";
+    c.why.textContent = d.preco || "";
+    c.why.hidden = !d.preco;
+
+    // nepremazať, čo práve píšeš
+    if (document.activeElement !== c.text && !c.busy) c.text.value = textOf(d);
+    if (document.activeElement !== c.tags) c.tags.value = tagsOf(d).join(" ");
+    updateCounts(c);
+
+    c.img.replaceChildren();
+    const o = d.obrazok && typeof d.obrazok === "object" ? d.obrazok : {};
+    const idea = el("div");
+    const ib = el("b", "", "Návrh obrázka: ");
+    idea.append(ib, document.createTextNode(o.napad || "bez návrhu"));
+    c.img.append(idea);
+    const q = String(o.hladat || d.tema || "public relations");
+    const links = el("div", "links");
+    const u = el("a", "", "Hľadať na Unsplash ↗"); u.target = "_blank"; u.rel = "noopener";
+    u.href = "https://unsplash.com/s/photos/" + encodeURIComponent(q);
+    const p = el("a", "", "Hľadať na Pexels ↗"); p.target = "_blank"; p.rel = "noopener";
+    p.href = "https://www.pexels.com/search/" + encodeURIComponent(q) + "/";
+    links.append(u, p, el("span", "aistatus", "Hľadaný výraz: " + q));
+    c.img.append(links);
+
+    const w = S.canWrite;
+    c.text.readOnly = !w; c.tags.readOnly = !w;
+    c.actions.replaceChildren();
+    const add = (label, cls, fn) => {
+      const b = el("button", "btn" + (cls ? " " + cls : ""), label);
+      b.type = "button"; b.disabled = !w && fn !== copyPost;
+      b.addEventListener("click", () => fn(id, c, b)); c.actions.append(b);
+    };
+    if (stav === "navrh") {
+      add("Schváliť", "ok", (i) => setStav(i, "schvalene"));
+      add("Zamietnuť", "bad", (i) => setStav(i, "zamietnute"));
+      add("Kopírovať text", "", copyPost);
+    } else if (stav === "schvalene") {
+      add("Kopírovať text", "primary", copyPost);
+      add("Označiť ako publikované", "", (i) => setStav(i, "publikovane"));
+      add("Vrátiť na schválenie", "", (i) => setStav(i, "navrh"));
+    } else if (stav === "publikovane") {
+      add("Kopírovať text", "", copyPost);
+      add("Vrátiť medzi schválené", "", (i) => setStav(i, "schvalene"));
+    } else {
+      add("Vrátiť na schválenie", "", (i) => setStav(i, "navrh"));
+    }
+    c.ai.hidden = stav === "zamietnute" || stav === "publikovane" || !w || !S.sample;
+  }
+
+  const findDoc = (id) => S.docs.find((d) => d._id === id);
+
+  function setStav(id, stav) {
+    const d = findDoc(id);
+    const c = S.cards.get(id);
+    const patch = { stav };
+    if (c && d && c.text.value !== textOf(d)) patch.upravenyText = c.text.value;
+    save(id, patch).then(() => toast(STAVY[stav]));
+  }
+
+  async function copyPost(id, c) {
+    const tags = c.tags.value.split(/[\s,]+/).map((t) => t.replace(/^#/, "")).filter(Boolean);
+    const txt = fullPost(c.text.value, tags);
+    try { await navigator.clipboard.writeText(txt); toast("Text je skopírovaný"); }
+    catch { c.text.focus(); c.text.select(); toast("Text je označený, skopíruj ho klávesmi Ctrl+C"); }
+  }
+
+  const PRAVIDLA = [
+    "Si skúsený PR copywriter agentúry NEOPUBLIC (PR a krízová komunikácia, Bratislava a Praha).",
+    "Prepíš príspevok pre Facebook stránku a Instagram NEOPUBLIC. Píš po slovensky.",
+    "Pravidlá: Pointa ide do prvej vety (B.L.U.F.). Krátke vety, jedna myšlienka na vetu. Konkrétne fakty a čísla z témy.",
+    "Kostra PREP: tvrdenie, dôvod, konkrétny príklad, vyostrená pointa. Pridaj praktický postreh, ktorý si odborník odnesie.",
+    "Zakázané: prázdne úvody (\"v dnešnej dobe\"), vata (\"je dôležité poznamenať\"), konštrukcia \"nie je to len X, je to Y\",",
+    "rečnícke otázky na úvod, korporátny žargón (synergia, holistický, proaktívne), prázdne superlatívy, reťaze pomlčiek.",
+    "Tón priamy a rešpektujúci, bez pátosu a bez clickbaitu. Nevymýšľaj fakty, ktoré nie sú v zadaní.",
+    "Najviac 600 znakov. Hashtagy do textu nepíš. Odpovedz iba novým textom príspevku, bez úvodu a bez úvodzoviek.",
+  ].join("\n");
+
+  async function rewrite(id, c) {
+    if (!S.sample || c.busy) return;
+    const d = findDoc(id) || {};
+    const zdroj = d.zdroj || {};
+    const pokyn = c.aiInput.value.trim();
+    const prompt = PRAVIDLA
+      + (pokyn ? "\n\nDoplňujúci pokyn od Stefana: " + pokyn : "")
+      + "\n\nTéma: " + (d.tema || "")
+      + "\nZdroj: " + (zdroj.nazov || "") + " (" + (zdroj.url || "") + ")"
+      + "\nPrečo je téma zaujímavá: " + (d.preco || "")
+      + "\n\nAktuálny text:\n" + c.text.value.slice(0, 4000);
+    c.busy = true; c.aiBtn.disabled = true; c.aiStatus.textContent = "Prepisujem…";
+    const before = c.text.value;
+    try {
+      const { text } = await S.sample(prompt, {
+        cache: false,
+        onText: ({ text }) => { c.text.value = text; updateCounts(c); c.aiStatus.textContent = "Píšem…"; },
+      });
+      c.text.value = text.trim(); updateCounts(c);
+      c.previous = before; c.aiUndo.hidden = false;
+      c.aiStatus.textContent = "Hotovo. Text je uložený.";
+      await save(id, { upravenyText: c.text.value });
+    } catch (e) {
+      c.text.value = before; updateCounts(c);
+      const code = e && e.code;
+      if (code === "not_granted" || code === "sampling_disabled" || code === "not_declared") {
+        S.sample = null; c.ai.hidden = true; toast("Prepis s AI nie je v tomto zobrazení povolený.");
+      } else if (code === "rate_limited") {
+        c.aiStatus.textContent = "Príliš veľa požiadaviek. Skús to o chvíľu.";
+      } else if (code !== "cancelled") {
+        c.aiStatus.textContent = "Prepis sa nepodaril. Skús to znova.";
+      }
+    } finally {
+      c.busy = false; c.aiBtn.disabled = false;
+    }
+  }
+
+  // ---------- vykreslenie ----------
+  function render() {
+    const runEl = document.getElementById("run");
+    const label = document.getElementById("dateLabel");
+    const prev = document.getElementById("prev"), next = document.getElementById("next");
+    const list = document.getElementById("list");
+    const loading = document.getElementById("loading");
+
+    const i = S.dates.indexOf(S.date);
+    prev.disabled = i < 0 || i >= S.dates.length - 1;
+    next.disabled = i <= 0;
+    label.textContent = S.date ? fmtDate(S.date) + (S.date === todayLocal() ? " · dnes" : "") : "Zatiaľ žiadne návrhy";
+
+    const ofDay = S.docs.filter((d) => d.datum === S.date);
+    for (const [key, b] of tabBtns) {
+      const n = key === "vsetky" ? ofDay.length : ofDay.filter((d) => (STAVY[d.stav] ? d.stav : "navrh") === key).length;
+      b.textContent = b.dataset.label + " " + n;
+      b.setAttribute("aria-pressed", String(S.filter === key));
+    }
+
+    if (!S.loaded) return;
+    if (loading) loading.remove();
+
+    const shown = ofDay
+      .filter((d) => S.filter === "vsetky" || (STAVY[d.stav] ? d.stav : "navrh") === S.filter)
+      .sort((a, b) => (a.poradie ?? 99) - (b.poradie ?? 99) || (b.skore ?? 0) - (a.skore ?? 0));
+
+    const keep = new Set(shown.map((d) => d._id));
+    for (const [id, c] of S.cards) if (!keep.has(id)) { c.root.remove(); }
+    let empty = list.querySelector(".note.empty");
+    if (!shown.length) {
+      if (!empty) { empty = el("div", "note empty"); list.append(empty); }
+      empty.replaceChildren();
+      if (!S.docs.length) {
+        empty.append(el("b", "", "Zatiaľ tu nie sú žiadne návrhy. "),
+          document.createTextNode("Ranná úloha každý deň o 6:43 prehľadá slovenské, české a svetové PR médiá a pripraví sem 5 návrhov príspevkov. Tu ich upravíš, schváliš a skopíruješ na Facebook a Instagram."));
+      } else {
+        empty.append(document.createTextNode(S.filter === "vsetky" ? "Pre tento deň tu nie sú návrhy." : "V tomto filtri nie je nič."));
+      }
+    } else if (empty) empty.remove();
+
+    for (const d of shown) {
+      let c = S.cards.get(d._id);
+      if (!c) { c = buildCard(d._id); S.cards.set(d._id, c); }
+      fillCard(c, d);
+      list.append(c.root);
+    }
+  }
+
+  function setRun(meta) {
+    const runEl = document.getElementById("run");
+    if (!meta) { runEl.textContent = "Ranná úloha: denne o 6:43"; return; }
+    const kedy = meta.cas ? new Date(meta.cas).toLocaleString("sk-SK", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : meta.datum;
+    runEl.textContent = "Posledný beh: " + kedy + (meta.pocet != null ? " · " + meta.pocet + " návrhov" : "");
+  }
+
+  // ---------- zdroje ----------
+  const VAHY = { A: "Váha A · popredné médiá", B: "Váha B · odborné médiá", C: "Váha C · ostatné" };
+  const TRHY = ["SK", "CZ", "svet"];
+  S.sources = []; S.sourcesLoaded = false; S.view = "navrhy";
+  const srcWrites = new Map();
+  function saveSrc(id, fn) {
+    const prev = srcWrites.get(id) || Promise.resolve();
+    const p = prev.then(fn).catch((e) => toast(dbMsg(e)));
+    srcWrites.set(id, p);
+    return p;
+  }
+  function normDomain(raw) {
+    let s = String(raw || "").trim().toLowerCase();
+    if (!s) return null;
+    s = s.replace(/^[a-z]+:\/\//, "").split(/[\/?#]/)[0].replace(/^www\./, "").replace(/:\d+$/, "");
+    return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(s) && s.length <= 200 ? s : null;
+  }
+  function setView(v) {
+    S.view = v;
+    document.getElementById("viewNavrhy").setAttribute("aria-pressed", String(v === "navrhy"));
+    document.getElementById("viewZdroje").setAttribute("aria-pressed", String(v === "zdroje"));
+    document.getElementById("daterow").hidden = v !== "navrhy";
+    tabsEl.hidden = v !== "navrhy";
+    document.getElementById("list").hidden = v !== "navrhy";
+    document.getElementById("sources").hidden = v !== "zdroje";
+  }
+  document.getElementById("viewNavrhy").addEventListener("click", () => setView("navrhy"));
+  document.getElementById("viewZdroje").addEventListener("click", () => setView("zdroje"));
+
+  document.getElementById("srcForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const err = document.getElementById("srcErr");
+    const dIn = document.getElementById("srcDomain");
+    const nIn = document.getElementById("srcName");
+    const show = (msg) => { err.textContent = msg; err.hidden = false; };
+    err.hidden = true;
+    if (!S.db) return show("Údaje nie sú dostupné, zdroj sa teraz nedá uložiť.");
+    if (!S.canWrite) return show("Nemáš oprávnenie upravovať zdroje.");
+    const dom = normDomain(dIn.value);
+    if (!dom) { dIn.focus(); return show("Zadaj doménu, napríklad dennikn.sk, alebo celý odkaz na web."); }
+    if (S.sources.some((s) => s._id === dom)) return show("Zdroj " + dom + " už v zozname je. Váhu mu zmeníš nižšie.");
+    const btn = document.getElementById("srcAdd");
+    btn.disabled = true;
+    try {
+      await S.db.doc("zdroje/" + dom).set({
+        domena: dom,
+        nazov: nIn.value.trim().slice(0, 120) || dom,
+        vaha: document.getElementById("srcWeight").value,
+        region: document.getElementById("srcRegion").value,
+        aktivny: true,
+        pridane: new Date().toISOString(),
+      });
+      dIn.value = ""; nIn.value = "";
+      toast("Zdroj " + dom + " je pridaný");
+    } catch (e) {
+      show(dbMsg(e));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  function renderSources() {
+    const box = document.getElementById("srcList");
+    box.replaceChildren();
+    if (!S.sourcesLoaded) { box.append(el("p", "", "Načítavam zdroje…")); return; }
+    if (!S.sources.length) { box.append(el("p", "", "Zatiaľ tu nie sú žiadne zdroje. Pridaj prvý vyššie.")); return; }
+    for (const v of ["A", "B", "C"]) {
+      const rows = S.sources
+        .filter((s) => (["A", "B", "C"].includes(s.vaha) ? s.vaha : "C") === v)
+        .sort((a, b) => TRHY.indexOf(a.region) - TRHY.indexOf(b.region) || a._id.localeCompare(b._id));
+      if (!rows.length) continue;
+      const g = el("div", "srcgroup");
+      const active = rows.filter((s) => s.aktivny !== false).length;
+      g.append(el("h3", "", VAHY[v] + " · " + active + " aktívnych z " + rows.length));
+      for (const s of rows) g.append(srcRow(s));
+      box.append(g);
+    }
+  }
+
+  function srcRow(s) {
+    const id = s._id;
+    const ref = () => S.db.doc("zdroje/" + id);
+    const row = el("div", "srcrow");
+    row.dataset.off = String(s.aktivny === false);
+    const who = el("div", "who");
+    who.append(el("span", "dom", id));
+    if (s.nazov && s.nazov !== id) who.append(el("span", "nm", String(s.nazov)));
+
+    const reg = el("select");
+    reg.setAttribute("aria-label", "Trh pre " + id);
+    for (const r of TRHY) { const o = el("option", "", r); o.value = r; reg.append(o); }
+    reg.value = TRHY.includes(s.region) ? s.region : "svet";
+
+    const w = el("select");
+    w.setAttribute("aria-label", "Váha pre " + id);
+    for (const v of ["A", "B", "C"]) { const o = el("option", "", "Váha " + v); o.value = v; w.append(o); }
+    w.value = ["A", "B", "C"].includes(s.vaha) ? s.vaha : "C";
+
+    const tg = el("label", "toggle");
+    const cb = el("input"); cb.type = "checkbox"; cb.checked = s.aktivny !== false;
+    tg.append(cb, document.createTextNode("Aktívny"));
+
+    const del = el("button", "btn small bad", "Odstrániť");
+    del.type = "button";
+
+    const can = S.canWrite && !!S.db;
+    reg.disabled = w.disabled = cb.disabled = del.disabled = !can;
+    reg.addEventListener("change", () => saveSrc(id, () => ref().update({ region: reg.value })));
+    w.addEventListener("change", () => saveSrc(id, () => ref().update({ vaha: w.value })));
+    cb.addEventListener("change", () => saveSrc(id, () => ref().update({ aktivny: cb.checked })));
+    let armed = false, t;
+    del.addEventListener("click", () => {
+      if (!armed) {
+        armed = true; del.textContent = "Naozaj odstrániť?";
+        t = setTimeout(() => { armed = false; del.textContent = "Odstrániť"; }, 4000);
+        return;
+      }
+      clearTimeout(t);
+      saveSrc(id, () => ref().delete()).then(() => toast("Zdroj " + id + " je odstránený"));
+    });
+    row.append(who, reg, w, tg, del);
+    return row;
+  }
+
+  // ---------- štart ----------
+  async function start() {
+    render();
+    const db = await claude.use("db");
+    if (!db) {
+      S.loaded = true;
+      document.getElementById("run").textContent = "Údaje nie sú v tomto zobrazení dostupné";
+      const loading = document.getElementById("loading");
+      if (loading) loading.textContent = "Návrhy sa dajú zobraziť len po prihlásení v Claude. Otvor stránku cez odkaz na claude.ai.";
+      return;
+    }
+    S.db = db;
+    const timer = setTimeout(() => {
+      const loading = document.getElementById("loading");
+      if (loading) loading.textContent = "Návrhy sa zatiaľ nepodarilo načítať. Skontroluj pripojenie, stránka to skúša ďalej.";
+    }, 10000);
+
+    db.collection("navrhy").orderBy("datum", "desc").limit(400).onSnapshot((snap) => {
+      if (!snap.metadata.fromCache) clearTimeout(timer);
+      S.docs = snap.docs.map((s) => Object.assign({ _id: s.id }, s.data()));
+      S.dates = [...new Set(S.docs.map((d) => d.datum).filter(Boolean))].sort().reverse();
+      if (!S.date || !S.dates.includes(S.date)) S.date = S.dates[0] || null;
+      S.loaded = true;
+      render();
+    }, (e) => {
+      clearTimeout(timer); S.loaded = true;
+      const loading = document.getElementById("loading");
+      if (loading) loading.textContent = "Návrhy sa nepodarilo načítať (" + (e && e.code || "chyba") + ").";
+      render();
+    });
+    db.doc("behy/posledny").onSnapshot((s) => setRun(s.exists ? s.data() : null), () => setRun(null));
+    db.collection("zdroje").limit(500).onSnapshot((snap) => {
+      S.sources = snap.docs.map((s) => Object.assign({ _id: s.id }, s.data()));
+      S.sourcesLoaded = true;
+      renderSources();
+    }, () => { S.sourcesLoaded = true; S.sources = []; renderSources(); });
+
+    claude.use("sample").then((sample) => { S.sample = sample; if (S.loaded) render(); });
+    claude.use("user").then(async (user) => {
+      if (!user) return;
+      const can = await user.can("data.write");
+      if (can === false) { S.canWrite = false; render(); renderSources(); }
+    });
+  }
+  start();
+})();
+</script>

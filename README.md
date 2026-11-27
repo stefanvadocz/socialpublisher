@@ -1,98 +1,58 @@
-# PR Social Publisher
+# Ranné návrhy NEOPUBLIC
 
-A web app that, every morning, **discovers** interesting public-relations topics from
-the web, **ranks** them by the prominence/authority of the source, drafts an
-**AI-written caption + a matching stock photo**, and presents them in an in-app
-**review queue**. Once you approve (and optionally edit) a post, it **publishes** to a
-Facebook Page and Instagram.
+Každé ráno 5 návrhov PR príspevkov pre Facebook stránku a Instagram NEOPUBLIC.
+Témy pochádzajú zo slovenských, českých a svetových médií a sú zoradené podľa váhy zdroja.
+Texty sú po slovensky, v písacom štýle Stefana Vadocza. Návrhy sa upravujú, schvaľujú a kopírujú
+na schvaľovacej stránke; nič sa neinštaluje.
 
-## How it works
+**Schvaľovacia stránka:** https://claude.ai/artifact/4DH1n2Gpohfs5LiSrB8mzU
+(súkromná; kolegom ju treba zdieľať cez menu Share, na schvaľovanie s úrovňou Contributor alebo vyššou)
 
-```
- ┌──────────┐   ┌───────────┐   ┌──────────────┐   ┌──────────┐   ┌───────────┐
- │ Ingest   │ → │ Rank by   │ → │ AI caption + │ → │ Review   │ → │ Publish   │
- │ (web/RSS)│   │ prominence│   │ stock image  │   │ queue UI │   │ (FB + IG) │
- └──────────┘   └───────────┘   └──────────────┘   └──────────┘   └───────────┘
-```
+## Ako to funguje
 
-Every external dependency sits behind a small interface with a **mock** implementation,
-so the whole app runs end-to-end with **zero API keys**. Switch to real providers by
-changing environment variables — no code changes for callers.
+1. **Ranná úloha** (naplánovaná úloha v Claude, denne o 6:43 Europe/Bratislava) načíta zoznam zdrojov
+   zo stránky, prehľadá web za posledných 7 dní, ohodnotí témy a zapíše 5 návrhov na stránku.
+   Zadanie úlohy: [`routine/ranne-navrhy.md`](routine/ranne-navrhy.md).
+2. **Stránka, sekcia Návrhy:** pri každom návrhu je téma, zdroj, skóre, váha zdroja a trh, text príspevku
+   (upraviteľný), hashtagy a návrh obrázka s odkazmi na hľadanie fotky na Unsplash a Pexels.
+   Tlačidlá: *Schváliť*, *Zamietnuť*, *Prepísať s AI* (s vlastným pokynom), *Kopírovať text*,
+   *Označiť ako publikované*. Úpravy sa ukladajú automaticky.
+3. **Stránka, sekcia Zdroje:** pridanie zdroja (doména, názov, váha A/B/C, trh SK/CZ/svet), zmena váhy
+   a trhu, vypnutie a zmazanie. Ranná úloha si zoznam načíta každé ráno.
+4. **Publikovanie** je zatiaľ ručné: schválený text sa skopíruje tlačidlom a vloží na Facebook a Instagram.
 
-| Stage    | Default (keyless) | Real options (set env) |
-|----------|-------------------|------------------------|
-| Search   | `rss` (PR/news feeds) | `firecrawl`, `exa` |
-| Caption  | `mock`            | `claude` (Anthropic) |
-| Images   | `mock` (picsum)   | `unsplash`, `pexels` |
-| Publish  | `mock`            | `meta` (Facebook Page + Instagram) |
-
-## Quick start
-
-```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env          # all-mock defaults; no keys needed
-python scripts/seed.py        # optional: sample posts for an instant UI
-uvicorn app.main:app --reload
-```
-
-Then:
-
-- Open <http://localhost:8000/> — the **review queue**.
-- `curl -X POST http://localhost:8000/jobs/run-daily` — manually run the daily pipeline
-  (ingest → rank → caption → image). Returns counts; refresh the queue to see results.
-- In the UI: edit a caption, swap the image, **Approve**, then **Publish**. The
-  `MockPublisher` marks it `PUBLISHED` with a fake post id (see *Publish history* on the
-  detail page).
-- `GET /health` — health check.
-- `pytest` — runs ranking, pipeline, and publish-transition tests.
-
-## Going live
-
-1. **AI captions:** set `CAPTION_PROVIDER=claude` and `ANTHROPIC_API_KEY`
-   (model via `CLAUDE_MODEL`, default `claude-sonnet-4-5`).
-2. **Stock images:** set `IMAGE_PROVIDER=unsplash` + `UNSPLASH_ACCESS_KEY`
-   (or `pexels` + `PEXELS_API_KEY`). Photographer attribution is stored per their TOS.
-3. **Publishing to Facebook + Instagram:** set `PUBLISHER=meta` and the `META_*` vars.
-   This requires:
-   - A Facebook **Page** and a long-lived **Page access token**.
-   - An **Instagram Business/Creator account** linked to that Page.
-   - A Meta App approved (App Review) for `pages_manage_posts`,
-     `pages_read_engagement`, `instagram_basic`, `instagram_content_publish`.
-   - Instagram fetches the image server-side, so the selected image URL must be public.
-
-   The Meta flow is implemented in `app/pipeline/publish/meta.py` (Facebook photo post,
-   Instagram two-step container/publish) and is wired through the same `Publisher`
-   interface as the mock.
-
-## Scheduling
-
-A background scheduler (APScheduler) runs the pipeline daily at `DAILY_RUN_HOUR`
-(`TIMEZONE`). The populated queue **is** your morning digest; an email/Slack digest is a
-straightforward later add-on.
-
-## Project layout
+## Skóre
 
 ```
-app/
-  main.py            FastAPI app + lifespan (DB init + scheduler)
-  config.py          settings / provider selection / ranking weights
-  db.py, models.py   SQLAlchemy engine + ORM (Source, Article, Suggestion, …)
-  pipeline/          ingestion, ranking, caption, images, publish, orchestrator
-  services/          suggestions (approve/edit/publish), scheduler
-  web/               dashboard + ops routes, Jinja2 templates, static assets
-scripts/seed.py      sample data
-tests/               ranking, pipeline, publish tests
+skóre = 50 × váha zdroja (A 1,0 · B 0,7 · C 0,4)
+      + 25 × relevancia pre NEOPUBLIC (0–1)
+      + 15 × čerstvosť (dnes 1,0; −0,1 za každý deň)
+      + 10 × trh (SK 1,0 · CZ 0,8 · svet 0,4)
 ```
 
-## Configuration reference
+Aspoň 2 z 5 tém musia byť zo Slovenska alebo Česka. Počiatočný zoznam zdrojov a pravidlá výberu:
+[`config/zdroje.md`](config/zdroje.md).
 
-See `.env.example` for every supported variable, including ranking weights
-(`RANK_W_*`), `MAX_DAILY_SUGGESTIONS`, and `MAX_ARTICLE_AGE_HOURS`.
+## Obsah repa
 
-## Notes
+| Cesta | Čo obsahuje |
+|---|---|
+| `review/index.html` | zdrojový kód schvaľovacej stránky (Artifact s databázou, identitou a AI prepisom) |
+| `routine/ranne-navrhy.md` | presné zadanie rannej úlohy |
+| `config/zdroje.md` | počiatočný a záložný zoznam zdrojov s váhami, vzorec skóre |
 
-- The frontend loads **htmx** from a pinned CDN (see `app/templates/base.html`). To run
-  fully offline, drop `htmx.min.js` into `app/static/` and point the `<script>` at it.
-- Tests, lint (`ruff`), and the full discover → review → edit → approve → publish flow
-  pass against the mock providers with no network or keys.
+Pôvodná Python aplikácia (FastAPI) je v histórii gitu, commit `e530d38`.
+
+## Údaje na stránke
+
+- `navrhy/<RRRR-MM-DD>-<1..5>`: návrh (téma, zdroj, skóre, text, `upravenyText`, hashtagy, obrázok, stav
+  `navrh` / `schvalene` / `zamietnute` / `publikovane`)
+- `zdroje/<doména>`: zdroj (názov, váha, trh, aktívny)
+- `behy/posledny`: čas a výsledok posledného ranného behu
+
+## Ďalšie kroky (v2)
+
+- Automatické publikovanie na Facebook stránku a Instagram cez Meta Graph API (vyžaduje Meta aplikáciu
+  so schválenými oprávneniami `pages_manage_posts` a `instagram_content_publish`).
+- Obrázky priamo na stránke (vygenerované alebo vybrané fotky uložené v úložisku stránky).
+- Ranný e-mail alebo Slack správa s odkazom na nové návrhy.
