@@ -407,15 +407,19 @@
     catch { c.text.focus(); c.text.select(); toast("Text je označený, skopíruj ho klávesmi Ctrl+C"); }
   }
 
-  const PRAVIDLA = [
-    "Si skúsený PR copywriter agentúry NEOPUBLIC (PR a krízová komunikácia, Bratislava a Praha).",
-    "Prepíš príspevok pre Facebook stránku a Instagram NEOPUBLIC. Píš po slovensky.",
-    "Pravidlá: Pointa ide do prvej vety (B.L.U.F.). Krátke vety, jedna myšlienka na vetu. Konkrétne fakty a čísla z témy.",
+  const STYL = [
+    "Pravidlá písania (štýl Stefana Vadocza): Pointa ide do prvej vety (B.L.U.F.). Krátke vety, jedna myšlienka na vetu. Konkrétne fakty a čísla z témy.",
     "Kostra PREP: tvrdenie, dôvod, konkrétny príklad, vyostrená pointa. Pridaj praktický postreh, ktorý si odborník odnesie.",
     "Zakázané: prázdne úvody (\"v dnešnej dobe\"), vata (\"je dôležité poznamenať\"), konštrukcia \"nie je to len X, je to Y\",",
     "rečnícke otázky na úvod, korporátny žargón (synergia, holistický, proaktívne), prázdne superlatívy, reťaze pomlčiek.",
-    "Tón priamy a rešpektujúci, bez pátosu a bez clickbaitu. Nevymýšľaj fakty, ktoré nie sú v zadaní.",
-    "Najviac 600 znakov. Hashtagy do textu nepíš. Odpovedz iba novým textom príspevku, bez úvodu a bez úvodzoviek.",
+    "Tón priamy a rešpektujúci, bez pátosu a bez clickbaitu. Nevymýšľaj fakty, ktoré nie sú v zdroji.",
+    "Text najviac 600 znakov, odseky oddeľ prázdnym riadkom, hashtagy do textu nepíš.",
+  ].join("\n");
+  const PRAVIDLA = [
+    "Si skúsený PR copywriter agentúry NEOPUBLIC (PR a krízová komunikácia, Bratislava a Praha).",
+    "Prepíš príspevok pre Facebook stránku a Instagram NEOPUBLIC. Píš po slovensky.",
+    STYL,
+    "Odpovedz iba novým textom príspevku, bez úvodu a bez úvodzoviek.",
   ].join("\n");
 
   async function rewrite(id, c) {
@@ -477,6 +481,10 @@
 
     if (!S.loaded) return;
     if (loading) loading.remove();
+
+    const hasToday = S.docs.some((d) => d.datum === todayLocal());
+    genPanel.hidden = !(S.gen || (S.genOk && S.canWrite && S.db && !hasToday));
+    if (list.firstChild !== genPanel) list.prepend(genPanel);
 
     const shown = ofDay
       .filter((d) => S.filter === "vsetky" || (STAVY[d.stav] ? d.stav : "navrh") === S.filter)
@@ -635,6 +643,197 @@
     return row;
   }
 
+  // ---------- príprava návrhov priamo zo stránky ----------
+  // Rovnaký postup ako ranná úloha, ale beží na Claude a Exa toho, kto stránku otvoril.
+  S.mcp = null; S.genOk = false; S.gen = null;
+  const VAHA_NUM = { A: 1, B: 0.7, C: 0.4 }, TRH_NUM = { SK: 1, CZ: 0.8, svet: 0.4 };
+  const genPanel = el("section", "panel");
+  genPanel.hidden = true;
+  const genTitle = el("h2", "", "Dnešné návrhy ešte nie sú");
+  const genText = el("p", "", "Pripravím ich teraz: prehľadám aktívne zdroje, témy ohodnotím podľa váhy zdroja a napíšem 5 príspevkov. Trvá to 1 až 3 minúty a použije tvoje Claude a konektor Exa.");
+  const genRow = el("div", "actions");
+  const genBtn = el("button", "btn primary", "Pripraviť dnešné návrhy"); genBtn.type = "button";
+  const genStop = el("button", "btn", "Zastaviť"); genStop.type = "button"; genStop.hidden = true;
+  const genStatus = el("span", "aistatus"); genStatus.setAttribute("role", "status");
+  genRow.append(genBtn, genStop, genStatus);
+  genPanel.append(genTitle, genText, genRow);
+  genBtn.addEventListener("click", generate);
+  genStop.addEventListener("click", () => { if (S.gen) S.gen.ctl.abort(); });
+
+  const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; } };
+  function lookupSource(host) {
+    let best = null;
+    for (const s of S.sources) {
+      const d = s._id;
+      if ((host === d || host.endsWith("." + d)) && (!best || d.length > best._id.length)) best = s;
+    }
+    return best;
+  }
+  function daysAgo(dateStr, today) {
+    const a = Date.parse(dateStr + "T12:00:00"), b = Date.parse(today + "T12:00:00");
+    return Number.isFinite(a) && Number.isFinite(b) ? Math.round((b - a) / 86400000) : 99;
+  }
+
+  const MCP_FATAL = {
+    server_not_connected: "Na hľadanie treba konektor Exa. Pridaj ho v claude.ai v Nastaveniach, časť Konektory.",
+    needs_reauth: "Konektor Exa treba znova pripojiť v claude.ai v Nastaveniach, časť Konektory.",
+    selection_required: "Máš viac konektorov s názvom Exa. Vyber jeden v okne, ktoré ponúkne claude.ai, a skús to znova.",
+    not_in_manifest: "Stránka nemá povolené používať Exa. Povoľ to v menu Povolenia tejto stránky a skús to znova.",
+    approval_required: "Použitie Exa treba povoliť. Klikni znova a v okne zvoľ Povoliť.",
+    blocked_by_policy: "Exa je pre tvoj účet zablokovaná pravidlami organizácie.",
+  };
+  function genErr(e) {
+    const code = e && e.code;
+    if (S.genFatal) return MCP_FATAL[S.genFatal];
+    return ({
+      cancelled: "Príprava je zastavená.",
+      not_granted: "Claude nie je pre túto stránku povolený. Povoľ ho v menu Povolenia stránky.",
+      sampling_disabled: "Claude nie je pre tento účet dostupný.",
+      tools_unavailable: "Toto zobrazenie nevie spustiť hľadanie. Otvor stránku na claude.ai v prehliadači.",
+      rate_limited: "Dosiahol si limit používania Claude. Skús to neskôr.",
+      invalid_json: "Odpoveď sa nepodarilo spracovať. Skús to znova.",
+      prompt_too_large: "Výsledkov hľadania bolo priveľa. Skús to znova.",
+      few: "Nenašlo sa dosť vhodných čerstvých tém. Skús to znova alebo pridaj zdroje.",
+      quota_exceeded: dbMsg(e),
+      invalid_argument: dbMsg(e),
+    })[code] || "Príprava sa nepodarila. Skús to znova.";
+  }
+
+  function selectTop(arr, today) {
+    if (!Array.isArray(arr)) arr = arr && Array.isArray(arr.navrhy) ? arr.navrhy : [];
+    const used = new Set(S.docs.map((d) => (d.zdroj || {}).url).filter(Boolean));
+    const cands = [];
+    for (const x of arr) {
+      if (!x || typeof x !== "object") continue;
+      const z = x.zdroj && typeof x.zdroj === "object" ? x.zdroj : {};
+      const url = safeUrl(z.url);
+      if (!url || used.has(url)) continue;
+      const host = hostOf(url);
+      const src = lookupSource(host);
+      if (src && src.aktivny === false) continue;
+      const vaha = src && ["A", "B", "C"].includes(src.vaha) ? src.vaha : "C";
+      const region = src && TRHY.includes(src.region) ? src.region : (TRHY.includes(z.region) ? z.region : "svet");
+      const zverejnene = /^\d{4}-\d{2}-\d{2}$/.test(String(z.zverejnene || "")) ? String(z.zverejnene) : "";
+      const age = zverejnene ? daysAgo(zverejnene, today) : 7;
+      if (age > 7 || age < -1) continue;
+      const tema = String(x.tema || "").trim(), text = String(x.text || "").trim();
+      if (!tema || !text) continue;
+      const rel = Math.max(0, Math.min(1, Number(x.relevancia) || 0));
+      const fresh = Math.max(0, 1 - 0.1 * Math.max(0, age));
+      const o = x.obrazok && typeof x.obrazok === "object" ? x.obrazok : {};
+      used.add(url);
+      cands.push({
+        datum: today,
+        skore: Math.round(50 * VAHA_NUM[vaha] + 25 * rel + 15 * fresh + 10 * TRH_NUM[region]),
+        tema: tema.slice(0, 200),
+        preco: String(x.preco || "").slice(0, 400),
+        zdroj: { nazov: String(z.nazov || (src && src.nazov) || host).slice(0, 120), url, domena: host, region, vaha, zverejnene },
+        text: text.slice(0, 2000),
+        hashtagy: (Array.isArray(x.hashtagy) ? x.hashtagy : []).map((t) => String(t).replace(/^#/, "").replace(/\s+/g, "")).filter(Boolean).slice(0, 6),
+        obrazok: { napad: String(o.napad || "").slice(0, 300), hladat: String(o.hladat || "").slice(0, 80) },
+        stav: "navrh",
+        vytvorene: new Date().toISOString(),
+        pripravene: "stranka",
+      });
+    }
+    cands.sort((a, b) => b.skore - a.skore);
+    const local = (c) => c.zdroj.region !== "svet";
+    const pick = cands.slice(0, 5);
+    const extra = cands.slice(5).filter(local);
+    while (pick.filter(local).length < 2 && extra.length) {
+      let i = -1;
+      for (let j = pick.length - 1; j >= 0; j--) if (!local(pick[j])) { i = j; break; }
+      if (i < 0) break;
+      pick[i] = extra.shift();
+    }
+    pick.sort((a, b) => b.skore - a.skore);
+    return pick.map((c, i) => Object.assign(c, { poradie: i + 1 }));
+  }
+
+  async function generate() {
+    if (!S.genOk || !S.db || S.gen) return;
+    const today = todayLocal();
+    if (S.docs.some((d) => d.datum === today)) { toast("Dnešné návrhy už existujú"); return; }
+    const ctl = new AbortController();
+    S.gen = { ctl }; S.genFatal = null;
+    genBtn.disabled = true; genStop.hidden = false; genStatus.textContent = "Pripravujem…";
+
+    const active = S.sources.filter((s) => s.aktivny !== false);
+    const srcLines = TRHY.map((r) => r + ": " + (active.filter((s) => s.region === r)
+      .map((s) => s._id + " (" + (s.vaha || "C") + ")").join(", ") || "žiadne")).join("\n");
+    const recent = S.docs.filter((d) => daysAgo(d.datum, today) <= 14)
+      .map((d) => "- " + (d.tema || "") + " | " + ((d.zdroj || {}).url || "")).slice(0, 80).join("\n");
+    let searches = 0;
+    const tools = [{
+      name: "hladaj",
+      description: "Vyhľadá na webe aktuálne články cez Exa. Vráti text s titulkami, URL, dátumom zverejnenia a úryvkami. Volaj s opisom ideálneho článku; do poľa domeny daj domény, na ktoré sa má hľadanie zamerať.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          otazka: { type: "string", description: "opis článku, ktorý hľadáš" },
+          domeny: { type: "array", items: { type: "string" }, description: "domény, na ktoré sa zamerať" },
+        },
+        required: ["otazka"],
+      },
+      async execute(input, ctx) {
+        if (searches >= 8) throw new Error("Limit je 8 hľadaní. Pracuj s tým, čo už máš.");
+        const q = String(input.otazka || "").slice(0, 400);
+        const doms = Array.isArray(input.domeny) ? input.domeny.map(String).slice(0, 15) : [];
+        searches++;
+        genStatus.textContent = "Hľadám (" + searches + "): " + q.slice(0, 70);
+        try {
+          const r = await S.mcp.callTool("Exa", "web_search_exa", {
+            query: q + (doms.length ? " — z webov: " + doms.join(", ") : ""),
+            objective: "Nájsť články z posledných 7 dní o PR, krízovej komunikácii, reputácii, kampaniach a médiách; uviesť titulok, URL, dátum zverejnenia a kľúčové fakty a čísla.",
+            numResults: 8,
+          }, { signal: ctx.signal, cache: false });
+          let out = r.payload;
+          if (typeof out !== "string") out = JSON.stringify(out ?? r.content);
+          return String(out).slice(0, 24000);
+        } catch (e) {
+          if (e && MCP_FATAL[e.code]) { S.genFatal = e.code; ctl.abort(); }
+          throw new Error("Hľadanie zlyhalo: " + ((e && e.code) || "chyba"));
+        }
+      },
+    }];
+
+    const prompt = [
+      "Si redaktor sociálnych sietí PR agentúry NEOPUBLIC (PR a krízová komunikácia, Bratislava a Praha). Dnes je " + today + ".",
+      "Úloha: nájdi PR témy z posledných 7 dní a navrhni 7 kandidátov na príspevky pre Facebook stránku a Instagram NEOPUBLIC. Píš po slovensky.",
+      "Hľadaj nástrojom hladaj aspoň trikrát, raz pre každý trh (SK, CZ, svet), najviac osemkrát. Do poľa domeny daj aktívne domény daného trhu.",
+      "Aktívne zdroje podľa trhu (v zátvorke váha, A je najvyššia):\n" + srcLines,
+      recent ? "Tieto témy a odkazy už boli navrhnuté, neopakuj ich:\n" + recent : "",
+      "Vyberaj témy o PR, krízovej komunikácii, reputácii, kampaniach a médiách. Aspoň 3 zo 7 nech sú zo Slovenska alebo Česka. Uprednostni zdroje s váhou A a B. Nevyberaj stranícku politiku, tragédie bez komunikačného ponaučenia ani kauzy, kde by NEOPUBLIC pôsobila ako strana sporu.",
+      "Fakty, čísla a dátum zverejnenia ber iba z nájdených článkov. URL musí byť presná adresa článku z výsledkov hľadania.",
+      STYL,
+      "Hashtagy: 3 až 5, bez znaku # a bez diakritiky (napr. KrizovaKomunikacia, PR, Reputacia, NEOPUBLIC).",
+      "relevancia je číslo 0 až 1: ako veľmi téma sedí agentúre pre PR a krízovú komunikáciu.",
+      "Odpovedz iba JSON poľom 7 objektov v tomto tvare:",
+      '[{"tema":"titulok po slovensky","preco":"1–2 vety, prečo je téma pre NEOPUBLIC zaujímavá","relevancia":0.9,"zdroj":{"nazov":"názov média","url":"https://...","region":"SK|CZ|svet","zverejnene":"RRRR-MM-DD"},"text":"text príspevku","hashtagy":["PR","NEOPUBLIC"],"obrazok":{"napad":"čo má byť na fotke, bez log a skutočných osôb","hladat":"2-4 anglické slová"}}]',
+    ].filter(Boolean).join("\n\n");
+
+    try {
+      const res = await S.sample.json(prompt, {
+        tools,
+        signal: ctl.signal,
+        onText: () => { if (!S.genFatal) genStatus.textContent = "Píšem návrhy…"; },
+      });
+      const picked = selectTop(res, today);
+      if (picked.length < 3) throw { code: "few" };
+      genStatus.textContent = "Ukladám…";
+      for (const d of picked) await S.db.doc("navrhy/" + today + "-" + d.poradie).set(d);
+      await S.db.doc("behy/posledny").set({ datum: today, cas: new Date().toISOString(), pocet: picked.length, poznamka: "Pripravené zo stránky" });
+      S.date = today;
+      genStatus.textContent = "";
+      toast("Pripravených " + picked.length + " návrhov");
+    } catch (e) {
+      genStatus.textContent = genErr(e);
+    } finally {
+      S.gen = null; genBtn.disabled = false; genStop.hidden = true;
+      render();
+    }
+  }
+
   // ---------- štart ----------
   async function start() {
     render();
@@ -672,7 +871,12 @@
       renderSources();
     }, () => { S.sourcesLoaded = true; S.sources = []; renderSources(); });
 
-    claude.use("sample").then((sample) => { S.sample = sample; if (S.loaded) render(); });
+    Promise.all([claude.use("sample"), claude.use("mcp")]).then(async ([sample, mcp]) => {
+      S.sample = sample; S.mcp = mcp;
+      const lim = sample ? await sample.limits().catch(() => null) : null;
+      S.genOk = !!(sample && mcp && lim && lim.tools);
+      if (S.loaded) render();
+    });
     claude.use("user").then(async (user) => {
       if (!user) return;
       const can = await user.can("data.write");

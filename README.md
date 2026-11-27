@@ -19,7 +19,10 @@ na schvaľovacej stránke; nič sa neinštaluje.
    *Označiť ako publikované*. Úpravy sa ukladajú automaticky.
 3. **Stránka, sekcia Zdroje:** pridanie zdroja (doména, názov, váha A/B/C, trh SK/CZ/svet), zmena váhy
    a trhu, vypnutie a zmazanie. Ranná úloha si zoznam načíta každé ráno.
-4. **Publikovanie** je zatiaľ ručné: schválený text sa skopíruje tlačidlom a vloží na Facebook a Instagram.
+4. **Tlačidlo „Pripraviť dnešné návrhy"** sa zobrazí, keď dnešné návrhy ešte nie sú (napríklad ak ranná úloha
+   nezbehla). Stránka vtedy urobí rovnaký postup sama, s Claude a konektorom Exa toho, kto ju otvoril:
+   prehľadá aktívne zdroje, témy ohodnotí vzorcom nižšie a uloží 5 návrhov. Trvá to 1 až 3 minúty.
+5. **Publikovanie** je zatiaľ ručné: schválený text sa skopíruje tlačidlom a vloží na Facebook a Instagram.
 
 ## Skóre
 
@@ -37,7 +40,7 @@ Aspoň 2 z 5 tém musia byť zo Slovenska alebo Česka. Počiatočný zoznam zdr
 
 | Cesta | Čo obsahuje |
 |---|---|
-| `review/index.html` | zdrojový kód schvaľovacej stránky (Artifact s databázou, identitou a AI prepisom) |
+| `review/index.html` | zdrojový kód schvaľovacej stránky (Artifact s databázou, identitou, AI a konektorom Exa) |
 | `routine/ranne-navrhy.md` | presné zadanie rannej úlohy |
 | `config/zdroje.md` | počiatočný a záložný zoznam zdrojov s váhami, vzorec skóre |
 
